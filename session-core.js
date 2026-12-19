@@ -11,6 +11,8 @@ export const MAX_MINUTES = 90;
 export const MAX_SETS_PER_EXERCISE = 6;
 /** Safety cap: in Sore mode sets per exercise never go above this, and set growth is blocked. */
 export const SORE_MAX_SETS_PER_EXERCISE = 2;
+/** Safety cap for a whole Sore session (4 exercises x 2 sets = 8 sets, including manual set changes). */
+export const SORE_MAX_TOTAL_SETS = 8;
 /** Prescription unit: reps for count-based exercises, sec for timed holds. */
 export const UNITS = Object.freeze(['reps', 'sec']);
 
@@ -379,6 +381,7 @@ export function verifySession(session, state, db) {
   const gearSet = new Set(st.gear);
   const used = new Set();
   let sum = 0;
+  let totalSets = 0;
   exercises.forEach((e, i) => {
     const tag = `e${i + 1}`;
     const ex = byId.get(e.id);
@@ -396,7 +399,9 @@ export function verifySession(session, state, db) {
     if (e.timeSec !== expectedTime) errors.push(`${tag}:time-mismatch`);
     if (e.spr !== ex.spr) errors.push(`${tag}:spr-mismatch`);
     sum += Number.isFinite(e.timeSec) ? e.timeSec : 0;
+    if (Number.isInteger(e.sets)) totalSets += e.sets;
   });
+  if (st.condition === 'sore' && totalSets > SORE_MAX_TOTAL_SETS) errors.push(`sore-total-sets-over-cap:${totalSets}`);
   if (sum !== session.totalSec) errors.push(`total-mismatch:${sum}!=${session.totalSec}`);
   if (session.totalSec > budgetSec) errors.push(`over-budget:${session.totalSec}>${budgetSec}`);
   if (exercises.length === 0) errors.push('empty-session');

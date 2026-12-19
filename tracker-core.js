@@ -1,6 +1,9 @@
 // Session tracker + local logs (pure, DOM-free). No network, no clock calls inside pure helpers.
+import { SORE_MAX_SETS_PER_EXERCISE, SORE_MAX_TOTAL_SETS } from './session-core.js';
+export { SORE_MAX_SETS_PER_EXERCISE, SORE_MAX_TOTAL_SETS };
 
 export const LOG_APP = 'adaptive-workout';
+export const MANUAL_MAX_SETS_PER_EXERCISE = 8;
 export const LOG_VERSION = 1;
 export const DAYS_WEEK = 7;
 
@@ -73,12 +76,36 @@ export function toggleSet(tracker, entryIdx, setIdx) {
   return next;
 }
 
-/** Add one set to an exercise (also adds an unchecked box). Capped by maxSets. */
-export function addSet(tracker, entryIdx, maxSets = 8) {
+/** Set limits for a tracker: Sore mode caps each exercise at 2 sets and the whole session at 8 sets. */
+export function setCaps(tracker) {
+  if (tracker && tracker.condition === 'sore') {
+    return { perExercise: SORE_MAX_SETS_PER_EXERCISE, total: SORE_MAX_TOTAL_SETS };
+  }
+  return { perExercise: MANUAL_MAX_SETS_PER_EXERCISE, total: Infinity };
+}
+
+/** Total number of sets across all entries (planned plus manually added). */
+export function countSets(tracker) {
+  if (!tracker || !Array.isArray(tracker.entries)) return 0;
+  return tracker.entries.reduce((sum, entry) => sum + (Array.isArray(entry.done) ? entry.done.length : 0), 0);
+}
+
+/** True when one more set may be added to this entry without breaking the condition caps. */
+export function canAddSet(tracker, entryIdx, maxSets = MANUAL_MAX_SETS_PER_EXERCISE) {
+  if (!tracker || !Array.isArray(tracker.entries) || !tracker.entries[entryIdx]) return false;
+  const entry = tracker.entries[entryIdx];
+  const caps = setCaps(tracker);
+  if (entry.done.length >= Math.min(maxSets, caps.perExercise)) return false;
+  if (countSets(tracker) >= caps.total) return false;
+  return true;
+}
+
+/** Add one set to an exercise (also adds an unchecked box). Capped by maxSets and the condition caps. */
+export function addSet(tracker, entryIdx, maxSets = MANUAL_MAX_SETS_PER_EXERCISE) {
   if (!tracker || !Array.isArray(tracker.entries) || !tracker.entries[entryIdx]) throw new RangeError(`no-entry:${entryIdx}`);
   const next = cloneTracker(tracker);
   const entry = next.entries[entryIdx];
-  if (entry.done.length >= maxSets) return next;
+  if (!canAddSet(tracker, entryIdx, maxSets)) return next;
   entry.sets = entry.done.length + 1;
   entry.done.push(false);
   next.completed = false;

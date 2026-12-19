@@ -5,6 +5,7 @@ import {
 } from './session-core.js';
 import {
   formatDate, createTracker, toggleSet, addSet, removeSet, resetTracker,
+  canAddSet, setCaps, countSets,
   trackerProgress, finishWorkout, addLog, weeklySummary, exportData, importData, mergeLogs,
 } from './tracker-core.js';
 
@@ -15,7 +16,7 @@ const CONDITION_TEXT = {
   fresh: 'Fresh: more sets, shorter rest, up to 8 exercises.',
   normal: 'Normal: standard sets and rest.',
   tired: 'Tired: fewer sets and reps, longer rest.',
-  sore: 'Sore: light volume, long rest, fewer exercises. Sets are not increased.',
+  sore: 'Sore: light volume, long rest, fewer exercises. Sets are capped at 2 per exercise and 8 in total.',
 };
 const MUSCLE_TEXT = { chest: 'Chest', back: 'Back', legs: 'Legs', shoulders: 'Shoulders', arms: 'Arms', core: 'Core' };
 const DAY_TEXT = { A: 'Day A · Push + Core', B: 'Day B · Pull + Core', C: 'Day C · Legs + Core' };
@@ -23,6 +24,7 @@ const WARNING_TEXT = {
   'all-day-muscles-excluded': 'Every muscle of this split day is marked to skip, so the plan switched to other muscle groups.',
   'rest-day': 'Every muscle group is marked to skip. Take a rest day and come back when you feel better.',
   'sore-set-growth-capped': 'Sore mode: sets were not increased to keep today light. Pick Normal or Fresh if you want more sets.',
+  'sore-set-cap-reached': 'Sore mode cap reached: up to 2 sets per exercise and 8 sets in total. Pick Normal or Fresh if you want more sets.',
 };
 
 /** One phrasing for reps and hold seconds, shared by the session, progress, summary and log. */
@@ -209,8 +211,14 @@ function renderSession() {
   }
   note.textContent = notes.join(' ');
   note.hidden = notes.length === 0;
+  const capNote = $('set-cap-note');
+  const caps = setCaps(tracker);
+  const capReached = tracker.condition === 'sore' && (countSets(tracker) >= caps.total || tracker.entries.some((e) => e.done.length >= caps.perExercise));
+  capNote.textContent = capReached ? WARNING_TEXT['sore-set-cap-reached'] : '';
+  capNote.hidden = !capReached;
 
   if (session.restDay) {
+    capNote.hidden = true;
     $('session-summary').textContent = 'Rest day: every muscle group is marked to skip.';
     $('exercise-list').replaceChildren();
     $('progress-bar').value = 0;
@@ -264,7 +272,7 @@ function renderSession() {
     plus.dataset.action = 'add';
     plus.dataset.entry = String(idx);
     plus.setAttribute('aria-label', `Add one set to ${entry.name}`);
-    plus.disabled = entry.done.length >= 8;
+    plus.disabled = !canAddSet(tracker, idx);
     sets.append(minus, plus);
     li.append(sets);
     list.append(li);
@@ -294,8 +302,10 @@ $('exercise-list').addEventListener('click', (ev) => {
   const btn = ev.target.closest('button[data-action]');
   if (!btn || !tracker) return;
   const idx = Number(btn.dataset.entry);
-  if (btn.dataset.action === 'add') tracker = addSet(tracker, idx);
-  else if (btn.dataset.action === 'remove') tracker = removeSet(tracker, idx);
+  if (btn.dataset.action === 'add') {
+    if (!canAddSet(tracker, idx)) { renderSession(); return; }
+    tracker = addSet(tracker, idx);
+  } else if (btn.dataset.action === 'remove') tracker = removeSet(tracker, idx);
   renderSession();
 });
 
@@ -405,6 +415,7 @@ $('import-input').addEventListener('change', async (ev) => {
       state = normalizeState({ ...state, gear: imported.gear, minutes: imported.minutes, condition: imported.condition, splitDay: imported.splitDay, pain: imported.pain });
       saveState();
       syncBuilder();
+      if (db.length) build();
       renderHistory();
       note.textContent = `Imported ${res.logs.length} log${res.logs.length === 1 ? '' : 's'}.`;
     }
