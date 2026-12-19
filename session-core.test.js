@@ -5,7 +5,7 @@ import {
   MUSCLES, EQUIPMENT, CONDITIONS, SPLIT_ORDER, SPLITS, CONDITION_SCALE,
   normalizeState, autoSplitDay, resolveDay, scalePrescription, exerciseTime,
   candidatesForMuscle, buildSession, verifySession, MAX_SETS_PER_EXERCISE,
-  MIN_MINUTES, MAX_MINUTES, SORE_MAX_SETS_PER_EXERCISE, UNITS, exerciseUnit,
+  MIN_MINUTES, MAX_MINUTES, SORE_MAX_SETS_PER_EXERCISE, SORE_MAX_TOTAL_SETS, UNITS, exerciseUnit,
 } from './session-core.js';
 
 const db = JSON.parse(readFileSync(new URL('./data/exercises.json', import.meta.url), 'utf8')).exercises;
@@ -334,6 +334,14 @@ test('verifySession rejects a sore set count above the cap and a wrong unit', ()
   const res = verifySession(bad, soreState, db);
   assert.equal(res.ok, false);
   assert.ok(res.errors.includes('e1:sore-sets-over-cap'), res.errors.join(','));
+  assert.equal(SORE_MAX_TOTAL_SETS, 8);
+  assert.ok(sore.exercises.reduce((sum, e) => sum + e.sets, 0) <= SORE_MAX_TOTAL_SETS, 'sore session starts within the total cap');
+  const overTotal = JSON.parse(JSON.stringify(sore));
+  overTotal.exercises.push({ ...overTotal.exercises[0] });
+  overTotal.totalSec = overTotal.exercises.reduce((sum, e) => sum + e.timeSec, 0);
+  const totalRes = verifySession(overTotal, soreState, db);
+  assert.equal(totalRes.ok, false);
+  assert.ok(totalRes.errors.includes(`sore-total-sets-over-cap:${SORE_MAX_TOTAL_SETS + 2}`), totalRes.errors.join(','));
   const normalState = { gear: [], minutes: 40, condition: 'normal', splitDay: 'A', pain: [], dayIndex: 0 };
   const normal = buildSession(normalState, db);
   const badUnit = JSON.parse(JSON.stringify(normal));

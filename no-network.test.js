@@ -52,7 +52,7 @@ test('index.html: English only, no form, only the app script is external, SEO ta
   assert.equal(/<form\b/i.test(html), false);
   assert.equal(/action\s*=\s*["']https?:/i.test(html), false);
   const externalScripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(externalScripts, ['./app.js?v=0.2.1']);
+  assert.deepEqual(externalScripts, ['./app.js?v=0.2.2']);
   assert.equal(/googlesyndication|adsbygoogle|google-adsense|ca-pub-/.test(html), false, 'AdSense script and meta must be removed');
   assert.match(html, /<title>[^<]*AIorSI/);
   assert.match(html, /<meta name="description" content="[^"]{60,}"/);
@@ -110,7 +110,7 @@ test('ads are hidden placeholder slots only (2 slots, no live ad units)', () => 
 
 test('service worker is network-first with an offline cache fallback and caches the whole shell', () => {
   const sw = read('sw.js');
-  assert.match(sw, /aiorsi-adaptive-workout-v0\.2\.1/);
+  assert.match(sw, /aiorsi-adaptive-workout-v0\.2\.2/);
   assert.match(sw, /req\.method !== 'GET'/);
   assert.match(sw, /new URL\(req\.url\)\.origin !== self\.location\.origin/);
   assert.equal(/XMLHttpRequest|sendBeacon|WebSocket/.test(sw), false);
@@ -123,17 +123,17 @@ test('service worker is network-first with an offline cache fallback and caches 
   assert.match(sw, /caches\.match\('\.\/index\.html'\)/);
   assert.equal(/caches\.match\(req\)\.then\(\(hit\) => hit \|\| fetch\(req\)/.test(sw), false, 'must not be cache-first');
   for (const asset of [
-    './', './index.html', './styles.css?v=0.2.1', './app.js?v=0.2.1', './app-core.js',
+    './', './index.html', './styles.css?v=0.2.2', './app.js?v=0.2.2', './app-core.js',
     './session-core.js', './tracker-core.js', './data/exercises.json',
     './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './privacy.html', './terms.html',
   ]) {
     assert.ok(sw.includes(`'${asset}'`), `sw shell should include ${asset}`);
   }
   const html = read('index.html');
-  assert.match(html, /styles\.css\?v=0\.2\.1/);
-  assert.match(html, /app\.js\?v=0\.2\.1/);
+  assert.match(html, /styles\.css\?v=0\.2\.2/);
+  assert.match(html, /app\.js\?v=0\.2\.2/);
   for (const page of ['privacy.html', 'terms.html']) {
-    assert.match(read(page), /styles\.css\?v=0\.2\.1/);
+    assert.match(read(page), /styles\.css\?v=0\.2\.2/);
   }
 });
 
@@ -209,10 +209,24 @@ test('PWA manifest, privacy, terms, sitemap, robots and README are consistent', 
   assert.equal(pkg.name, 'adaptive-workout');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.scripts.test, 'node --test');
-  assert.equal(pkg.version, '0.2.1');
-  assert.equal(JSON.parse(read('manifest.webmanifest')).name.includes('0.2.0'), false);
-  assert.match(read('sw.js'), /v0\.2\.1/);
-  assert.equal(/0\.2\.0/.test(read('index.html') + read('sw.js') + read('package.json') + read('privacy.html') + read('terms.html')), false, 'version references must all be 0.2.1');
+  assert.equal(pkg.version, '0.2.2');
+  assert.equal(JSON.parse(read('manifest.webmanifest')).name.includes('0.2.2'), false);
+  assert.match(read('sw.js'), /v0\.2\.2/);
+  assert.equal(/0\.2\.[01]/.test(read('index.html') + read('sw.js') + read('package.json') + read('privacy.html') + read('terms.html') + read('no-network.test.js')), false, 'version references must all be 0.2.2');
   const html = read('index.html');
   assert.equal(/Phase 0|Scaffold|Coming next/.test(html), false, 'index.html must not show scaffold text');
+});
+
+test('sore mode manual set buttons are guarded in the session UI', () => {
+  const app = read('app.js');
+  const html = read('index.html');
+  assert.match(app, /canAddSet\s*,/);
+  assert.match(app, /plus\.disabled = !canAddSet\(tracker, idx\)/);
+  assert.match(app, /if \(!canAddSet\(tracker, idx\)\) \{ renderSession\(\); return; \}/);
+  assert.match(app, /'sore-set-cap-reached'/);
+  assert.match(app, /capNote\.hidden = !capReached/);
+  assert.match(html, /<p id="set-cap-note"[^>]*hidden><\/p>/);
+  assert.match(html, /2 per exercise and 8 in total/);
+  assert.match(app, /syncBuilder\(\);\s*if \(db\.length\) build\(\);/);
+  assert.equal(/addSet\(tracker, idx\)(?!\))/.test(app), true);
 });

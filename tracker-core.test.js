@@ -5,7 +5,8 @@ import { buildSession } from './session-core.js';
 import {
   LOG_APP, LOG_VERSION, formatDate, shiftDate, createTracker, toggleSet, addSet, removeSet,
   resetTracker, trackerProgress, finishWorkout, addLog, removeLog, weeklySummary,
-  exportData, importData, mergeLogs,
+  exportData, importData, mergeLogs, canAddSet, setCaps, countSets,
+  SORE_MAX_SETS_PER_EXERCISE, SORE_MAX_TOTAL_SETS,
 } from './tracker-core.js';
 
 const db = JSON.parse(readFileSync(new URL('./data/exercises.json', import.meta.url), 'utf8')).exercises;
@@ -75,6 +76,47 @@ test('addSet and removeSet change the number of sets but keep at least one', () 
   assert.equal(t4.entries[0].done.length, 8);
   assert.throws(() => addSet(t0, 99), RangeError);
   assert.throws(() => removeSet(t0, 99), RangeError);
+});
+
+test('sore tracker caps repeated add-set at 2 per exercise and 8 in total', () => {
+  const sore = buildSession({ ...state, minutes: 60, condition: 'sore' }, db);
+  const t0 = createTracker(sore, '2026-12-19');
+  assert.equal(t0.condition, 'sore');
+  assert.deepEqual(setCaps(t0), { perExercise: SORE_MAX_SETS_PER_EXERCISE, total: SORE_MAX_TOTAL_SETS });
+  assert.equal(SORE_MAX_SETS_PER_EXERCISE, 2);
+  assert.equal(SORE_MAX_TOTAL_SETS, 8);
+  let t = t0;
+  for (let round = 0; round < 10; round += 1) {
+    for (let i = 0; i < t.entries.length; i += 1) {
+      const before = t.entries[i].done.length;
+      const next = addSet(t, i);
+      if (before >= 2) assert.equal(next.entries[i].done.length, before, 'sore exercise cap holds');
+      t = next;
+      assert.ok(t.entries[i].done.length <= SORE_MAX_SETS_PER_EXERCISE);
+      assert.ok(countSets(t) <= SORE_MAX_TOTAL_SETS);
+      if (countSets(t) >= SORE_MAX_TOTAL_SETS) assert.equal(canAddSet(t, i), false);
+    }
+  }
+  assert.equal(t.entries.every((e) => e.done.length === 2), true);
+  assert.equal(countSets(t), 8);
+  assert.equal(t.entries.some((_, i) => canAddSet(t, i)), false);
+  const removed = removeSet(t, 0);
+  assert.equal(canAddSet(removed, 0), true, 'one set can be added back after removing a set');
+  assert.equal(countSets(addSet(removed, 0)), 8);
+});
+
+test('non-sore conditions keep free manual set growth per exercise', () => {
+  for (const condition of ['fresh', 'normal', 'tired']) {
+    const s = buildSession({ ...state, minutes: 40, condition }, db);
+    let t = createTracker(s, '2026-12-19');
+    assert.deepEqual(setCaps(t), { perExercise: 8, total: Infinity });
+    for (let i = 0; i < t.entries.length; i += 1) {
+      for (let n = 0; n < 20; n += 1) t = addSet(t, i);
+      assert.equal(t.entries[i].done.length, 8, `${condition} can grow each exercise to 8 sets`);
+      assert.equal(canAddSet(t, i), false);
+    }
+    assert.equal(countSets(t), t.entries.length * 8, `${condition} has no session-wide cap`);
+  }
 });
 
 test('progress reaches 100% and finishWorkout produces a full log', () => {

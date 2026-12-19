@@ -1,6 +1,6 @@
-const CACHE = 'aiorsi-adaptive-workout-v0.2.1';
+const CACHE = 'aiorsi-adaptive-workout-v0.2.2';
 const SHELL = [
-  './', './index.html', './styles.css?v=0.2.1', './app.js?v=0.2.1', './app-core.js',
+  './', './index.html', './styles.css?v=0.2.2', './app.js?v=0.2.2', './app-core.js',
   './session-core.js', './tracker-core.js', './data/exercises.json',
   './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './privacy.html', './terms.html',
