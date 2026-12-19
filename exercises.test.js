@@ -56,6 +56,20 @@ test('substitutions never reference unknown, self or other-muscle exercises', ()
   }
 });
 
+test('time-based holds use unit sec, other exercises default to reps, and bad units are rejected', async () => {
+  const { UNITS } = await import('./session-core.js');
+  assert.deepEqual([...UNITS], ['reps', 'sec']);
+  const holds = db.filter((e) => e.unit === 'sec').map((e) => e.id).sort();
+  assert.deepEqual(holds, ['plank', 'side-plank', 'superman']);
+  for (const ex of db) {
+    assert.ok(ex.unit === undefined || UNITS.includes(ex.unit), `${ex.id}.unit=${ex.unit}`);
+    if (ex.unit === 'sec') assert.equal(ex.reps, 1, `${ex.id} hold uses one timed rep`);
+  }
+  const bad = db.map((e) => ({ ...e }));
+  bad[0].unit = 'minutes';
+  assert.ok(validateExercises(bad).some((err) => err.endsWith(':bad-unit')));
+});
+
 test('no duplicate exercises across muscles and all fields are finite', () => {
   const seen = new Set();
   for (const ex of db) {

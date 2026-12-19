@@ -5,7 +5,7 @@ import {
   MUSCLES, EQUIPMENT, CONDITIONS, SPLIT_ORDER, SPLITS, CONDITION_SCALE,
   normalizeState, autoSplitDay, resolveDay, scalePrescription, exerciseTime,
   candidatesForMuscle, buildSession, verifySession, MAX_SETS_PER_EXERCISE,
-  MIN_MINUTES, MAX_MINUTES,
+  MIN_MINUTES, MAX_MINUTES, SORE_MAX_SETS_PER_EXERCISE, UNITS, exerciseUnit,
 } from './session-core.js';
 
 const db = JSON.parse(readFileSync(new URL('./data/exercises.json', import.meta.url), 'utf8')).exercises;
@@ -140,14 +140,20 @@ test('deterministic: same input yields identical session', () => {
   }
 });
 
-test('60 minutes plans more work than 20 minutes', () => {
+test('60 minutes plans more work than 20 minutes (Sore is capped and never lower)', () => {
   for (const condition of CONDITIONS) {
     for (const splitDay of SPLIT_ORDER) {
       const base = { gear: ['dumbbell', 'bench', 'band'], condition, splitDay, pain: [], dayIndex: 0 };
       const short = buildSession({ ...base, minutes: 20 }, db);
       const long = buildSession({ ...base, minutes: 60 }, db);
-      assert.ok(long.totalSec > short.totalSec, `${condition}/${splitDay}`);
-      assert.ok(long.totalSec <= 3600);
+      if (condition === 'sore') {
+        assert.ok(long.totalSec >= short.totalSec, `${condition}/${splitDay}`);
+        assert.ok(long.totalSec <= 3600);
+        assert.ok(long.totalSec < 0.7 * 3600, `sore/${splitDay} must stay light: ${long.totalSec}`);
+      } else {
+        assert.ok(long.totalSec > short.totalSec, `${condition}/${splitDay}`);
+        assert.ok(long.totalSec <= 3600);
+      }
       assert.ok(short.totalSec <= 1200);
     }
   }
@@ -169,7 +175,10 @@ test('scalePrescription matches CONDITION_SCALE and stays clamped', () => {
     const p = scalePrescription(ex, condition);
     const sc = CONDITION_SCALE[condition];
     assert.ok(p.sets >= 1 && p.sets <= MAX_SETS_PER_EXERCISE);
-    assert.equal(p.sets, Math.max(1, Math.min(MAX_SETS_PER_EXERCISE, Math.round(ex.sets * sc.setsMul))));
+    const cap = condition === 'sore' ? SORE_MAX_SETS_PER_EXERCISE : MAX_SETS_PER_EXERCISE;
+    assert.equal(p.sets, Math.max(1, Math.min(cap, Math.round(ex.sets * sc.setsMul))));
+    if (condition === 'sore') assert.ok(p.sets <= SORE_MAX_SETS_PER_EXERCISE);
+    assert.equal(p.unit, 'reps');
     assert.equal(p.reps, Math.max(1, Math.round(ex.reps * sc.repsMul)));
     assert.equal(p.restSec % 5, 0);
     assert.ok(p.restSec >= 15);
@@ -251,20 +260,102 @@ test('candidatesForMuscle prefers primaries and follows substitutions', () => {
   assert.ok(back.some((e) => e.id === 'superman'));
 });
 
-test('adds sets to fit the budget: a 60 minute session uses at least 70% of the budget', () => {
+test('adds sets to fit the budget: non-sore 60 minute sessions with full gear use at least 70% of the budget', () => {
   let checked = 0;
   for (const condition of CONDITIONS) {
     for (const splitDay of SPLIT_ORDER) {
       for (const gear of [[], ['dumbbell', 'bench', 'band'], [...EQUIPMENT]]) {
-        const state = { gear, minutes: 60, condition: 'sore', splitDay, pain: [], dayIndex: 0 };
+        const state = { gear, minutes: 60, condition, splitDay, pain: [], dayIndex: 0 };
         const session = buildSession(state, db);
         assertValid(session, state, `util/${splitDay}/${gear.length}`);
-        if (condition === 'sore' && gear.length === 8) {
-          assert.ok(session.totalSec >= 0.7 * 3600, `sore/all-gear/${splitDay}: ${session.totalSec}`);
+        if (condition !== 'sore' && gear.length === 8) {
+          assert.ok(session.totalSec >= 0.7 * 3600, `${condition}/all-gear/${splitDay}: ${session.totalSec}`);
         }
         checked += 1;
       }
     }
   }
   assert.equal(checked, 4 * 3 * 3);
+});
+
+test('regression: Sore never grows sets; a 60 minute full-gear session stays at or below the sore cap and warns', () => {
+  assert.equal(SORE_MAX_SETS_PER_EXERCISE, 2);
+  for (const splitDay of SPLIT_ORDER) {
+    const state = { gear: [...EQUIPMENT], minutes: 60, condition: 'sore', splitDay, pain: [], dayIndex: 0 };
+    const session = buildSession(state, db);
+    assertValid(session, state, `sore-cap/${splitDay}`);
+    assert.ok(session.warnings.includes('sore-set-growth-capped'), `missing warning on ${splitDay}`);
+    for (const e of session.exercises) {
+      assert.ok(e.sets >= 1 && e.sets <= SORE_MAX_SETS_PER_EXERCISE, `${splitDay}/${e.id}: ${e.sets} sets`);
+    }
+    const totalSets = session.exercises.reduce((sum, e) => sum + e.sets, 0);
+    assert.ok(totalSets <= SORE_MAX_SETS_PER_EXERCISE * CONDITION_SCALE.sore.maxExercises, `${splitDay}: ${totalSets} sets`);
+    assert.ok(totalSets < 24, `${splitDay}: must not reach the old 24-set result`);
+    const normal = buildSession({ ...state, condition: 'normal' }, db);
+    const normalSets = normal.exercises.reduce((sum, e) => sum + e.sets, 0);
+    assert.ok(totalSets < normalSets, `${splitDay}: sore ${totalSets} should be below normal ${normalSets}`);
+  }
+  // The warning is only shown for sore sessions.
+  const fresh = buildSession({ gear: [], minutes: 40, condition: 'fresh', splitDay: 'A', pain: [], dayIndex: 0 }, db);
+  assert.equal(fresh.warnings.includes('sore-set-growth-capped'), false);
+});
+
+test('timed holds carry unit sec through prescriptions and sessions', () => {
+  assert.deepEqual([...UNITS], ['reps', 'sec']);
+  const plank = byId.get('plank');
+  assert.equal(plank.unit, 'sec');
+  assert.equal(exerciseUnit(plank), 'sec');
+  assert.equal(exerciseUnit(byId.get('barbell-bench-press')), 'reps');
+  const p = scalePrescription(plank, 'normal');
+  assert.equal(p.unit, 'sec');
+  assert.equal(p.workSec, p.reps * plank.spr);
+  for (const condition of CONDITIONS) {
+    assert.equal(scalePrescription(plank, condition).unit, 'sec');
+  }
+  const state = { gear: [], minutes: 40, condition: 'normal', splitDay: 'A', pain: [], dayIndex: 0 };
+  const session = buildSession(state, db);
+  assertValid(session, state, 'hold/unit');
+  const hold = session.exercises.find((e) => e.id === 'plank');
+  assert.ok(hold, 'plank should be in day A bodyweight');
+  assert.equal(hold.unit, 'sec');
+  for (const e of session.exercises) {
+    const dbEx = byId.get(e.id);
+    assert.equal(e.unit, dbEx.unit === 'sec' ? 'sec' : 'reps', `${e.id} unit`);
+  }
+});
+
+test('verifySession rejects a sore set count above the cap and a wrong unit', () => {
+  const soreState = { gear: [...EQUIPMENT], minutes: 60, condition: 'sore', splitDay: 'A', pain: [], dayIndex: 0 };
+  const sore = buildSession(soreState, db);
+  const bad = JSON.parse(JSON.stringify(sore));
+  bad.exercises[0].sets = SORE_MAX_SETS_PER_EXERCISE + 1;
+  bad.exercises[0].timeSec = exerciseTime(bad.exercises[0].sets, bad.exercises[0].workSec, bad.exercises[0].restSec);
+  bad.totalSec = bad.exercises.reduce((sum, e) => sum + e.timeSec, 0);
+  const res = verifySession(bad, soreState, db);
+  assert.equal(res.ok, false);
+  assert.ok(res.errors.includes('e1:sore-sets-over-cap'), res.errors.join(','));
+  const normalState = { gear: [], minutes: 40, condition: 'normal', splitDay: 'A', pain: [], dayIndex: 0 };
+  const normal = buildSession(normalState, db);
+  const badUnit = JSON.parse(JSON.stringify(normal));
+  badUnit.exercises[0].unit = badUnit.exercises[0].unit === 'sec' ? 'reps' : 'sec';
+  const unitRes = verifySession(badUnit, normalState, db);
+  assert.equal(unitRes.ok, false);
+  assert.ok(unitRes.errors.includes('e1:unit-mismatch'), unitRes.errors.join(','));
+});
+
+test('regression: changing a chip input (gear, time, condition, split, pain) changes the session', () => {
+  const base = { gear: [], minutes: 40, condition: 'normal', splitDay: 'A', pain: [], dayIndex: 0 };
+  const baseSession = buildSession(base, db);
+  const ids = (s) => s.exercises.map((e) => e.id).join(',');
+  const sets = (s) => s.exercises.reduce((sum, e) => sum + e.sets, 0);
+  const gear = buildSession({ ...base, gear: ['dumbbell', 'bench', 'barbell'] }, db);
+  assert.notEqual(ids(gear), ids(baseSession), 'gear chip change must change exercises');
+  const short = buildSession({ ...base, minutes: 20 }, db);
+  assert.notEqual(short.totalSec, baseSession.totalSec, 'time chip change must change total time');
+  const sore = buildSession({ ...base, condition: 'sore' }, db);
+  assert.ok(sets(sore) < sets(baseSession), 'condition chip change must change sets');
+  const splitC = buildSession({ ...base, splitDay: 'C' }, db);
+  assert.notEqual(splitC.exercises.map((e) => e.muscle).join(','), baseSession.exercises.map((e) => e.muscle).join(','), 'split chip change must change muscles');
+  const pain = buildSession({ ...base, pain: ['core'] }, db);
+  assert.equal(pain.exercises.some((e) => e.muscle === 'core'), false, 'pain chip change must remove the muscle');
 });

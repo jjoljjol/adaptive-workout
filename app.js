@@ -15,14 +15,30 @@ const CONDITION_TEXT = {
   fresh: 'Fresh: more sets, shorter rest, up to 8 exercises.',
   normal: 'Normal: standard sets and rest.',
   tired: 'Tired: fewer sets and reps, longer rest.',
-  sore: 'Sore: light volume, long rest, fewer exercises.',
+  sore: 'Sore: light volume, long rest, fewer exercises. Sets are not increased.',
 };
 const MUSCLE_TEXT = { chest: 'Chest', back: 'Back', legs: 'Legs', shoulders: 'Shoulders', arms: 'Arms', core: 'Core' };
 const DAY_TEXT = { A: 'Day A · Push + Core', B: 'Day B · Pull + Core', C: 'Day C · Legs + Core' };
 const WARNING_TEXT = {
   'all-day-muscles-excluded': 'Every muscle of this split day is marked to skip, so the plan switched to other muscle groups.',
   'rest-day': 'Every muscle group is marked to skip. Take a rest day and come back when you feel better.',
+  'sore-set-growth-capped': 'Sore mode: sets were not increased to keep today light. Pick Normal or Fresh if you want more sets.',
 };
+
+/** One phrasing for reps and hold seconds, shared by the session, progress, summary and log. */
+function volumeText(reps, sec) {
+  const parts = [];
+  if (reps) parts.push(`${reps} reps`);
+  if (sec) parts.push(`${sec} sec`);
+  return parts.length ? parts.join(' · ') : '0 reps';
+}
+
+function prescriptionText(entry) {
+  const work = entry.unit === 'sec'
+    ? `${entry.reps * entry.spr} sec`
+    : `${entry.reps} reps`;
+  return `${entry.done.length} sets × ${work} · ${entry.restSec}s rest`;
+}
 
 function $(id) { return document.getElementById(id); }
 
@@ -95,6 +111,13 @@ function saveState() {
   });
 }
 
+/** Every chip change saves, syncs the chips and rebuilds the session immediately. */
+function applyBuilderChange() {
+  saveState();
+  syncBuilder();
+  if (db.length) build();
+}
+
 /* ---------- events: builder ---------- */
 
 $('gear-chips').addEventListener('click', (ev) => {
@@ -103,38 +126,33 @@ $('gear-chips').addEventListener('click', (ev) => {
   const g = btn.getAttribute('data-gear');
   const next = state.gear.includes(g) ? state.gear.filter((x) => x !== g) : [...state.gear, g];
   state = normalizeState({ ...state, gear: next });
-  saveState();
-  syncBuilder();
+  applyBuilderChange();
 });
 
 $('minute-chips').addEventListener('click', (ev) => {
   const btn = ev.target.closest('[data-minutes]');
   if (!btn) return;
   state = normalizeState({ ...state, minutes: Number(btn.getAttribute('data-minutes')) });
-  saveState();
-  syncBuilder();
+  applyBuilderChange();
 });
 
 $('minutes-custom').addEventListener('change', (ev) => {
   state = normalizeState({ ...state, minutes: ev.target.value });
-  saveState();
-  syncBuilder();
+  applyBuilderChange();
 });
 
 $('condition-chips').addEventListener('click', (ev) => {
   const btn = ev.target.closest('[data-condition]');
   if (!btn) return;
   state = normalizeState({ ...state, condition: btn.getAttribute('data-condition') });
-  saveState();
-  syncBuilder();
+  applyBuilderChange();
 });
 
 $('split-chips').addEventListener('click', (ev) => {
   const btn = ev.target.closest('[data-split]');
   if (!btn) return;
   state = normalizeState({ ...state, splitDay: btn.getAttribute('data-split') });
-  saveState();
-  syncBuilder();
+  applyBuilderChange();
 });
 
 $('pain-chips').addEventListener('change', () => {
@@ -143,8 +161,7 @@ $('pain-chips').addEventListener('change', () => {
     if (box.checked) pain.push(box.getAttribute('data-pain'));
   }
   state = normalizeState({ ...state, pain });
-  saveState();
-  syncBuilder();
+  applyBuilderChange();
 });
 
 /* ---------- session ---------- */
@@ -222,7 +239,7 @@ function renderSession() {
       const swapName = (db.find((e) => e.id === src.swappedFrom) || {}).name || src.swappedFrom;
       li.append(make('p', 'swap', `Swapped in for ${swapName} (gear you do not have)`));
     }
-    li.append(make('p', 'prescription', `${entry.done.length} sets × ${entry.reps} reps · ${entry.restSec}s rest`));
+    li.append(make('p', 'prescription', prescriptionText(entry)));
 
     const sets = make('div', 'sets');
     entry.done.forEach((done, setIdx) => {
@@ -258,7 +275,7 @@ function renderSession() {
 function renderProgress() {
   const p = trackerProgress(tracker);
   $('progress-bar').value = Math.round(p.ratio * 100);
-  $('progress-text').textContent = `${p.doneSets} / ${p.totalSets} sets · ${p.doneReps} reps${p.allDone ? ' · all done' : ''}`;
+  $('progress-text').textContent = `${p.doneSets} / ${p.totalSets} sets · ${volumeText(p.doneReps, p.doneSec)}${p.allDone ? ' · all done' : ''}`;
 }
 
 $('exercise-list').addEventListener('change', (ev) => {
@@ -332,7 +349,7 @@ function renderHistory() {
   const today = formatDate(new Date());
   const summary = weeklySummary(logs, today);
   $('weekly-summary').textContent = summary.workouts
-    ? `Last 7 days: ${summary.workouts} workout${summary.workouts === 1 ? '' : 's'} on ${summary.activeDays} day${summary.activeDays === 1 ? '' : 's'} · ${summary.doneSets} sets · ${summary.doneReps} reps`
+    ? `Last 7 days: ${summary.workouts} workout${summary.workouts === 1 ? '' : 's'} on ${summary.activeDays} day${summary.activeDays === 1 ? '' : 's'} · ${summary.doneSets} sets · ${volumeText(summary.doneReps, summary.doneSec)}`
     : 'No workouts logged yet this week. Build a session and press Finish to save it.';
 
   const days = $('week-days');

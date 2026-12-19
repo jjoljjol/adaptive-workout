@@ -11,13 +11,14 @@ Pick the gear you have, your remaining time, and how you feel. Get a 3-day split
 
 | Feature | Detail |
 |---|---|
-| Exercise DB | Static JSON with 76 exercises across chest, back, legs, shoulders, arms and core; gear tags, substitutions, base sets/reps/rest and seconds per rep |
+| Exercise DB | Static JSON with 76 exercises across chest, back, legs, shoulders, arms and core; gear tags, substitutions, base sets/reps/rest, seconds per rep and `unit` (`reps` or `sec` for timed holds such as plank) |
 | Inputs | Gear check chips, time budget 20/40/60 min (custom 10–90), condition fresh/normal/tired/sore, 3-day split A/B/C with auto rotation, sore-area exclusions |
-| `buildSession(state)` | Template → gear and substitution mapping → condition scaling → time-budget greedy adjust → total estimated time check |
+| `buildSession(state)` | Template → gear and substitution mapping → condition scaling → time-budget greedy adjust → total estimated time check. Sore caps sets per exercise at 2 and never grows sets; the session shows why. |
+| Builder chips | Any chip change (gear, time, condition, split, sore areas) rebuilds the session immediately |
 | Today's session | Set check-off per set, rest timer, progress bar, add/remove a set, finish to log |
 | Logs | Date-keyed workout logs in `localStorage`, weekly summary, JSON export/import |
-| Offline PWA | Installable app shell and cached exercise database (sw.js) |
-| Safety | "Not medical advice" notice, hidden ad slots (2) |
+| Offline PWA | Installable app shell and cached exercise database (sw.js, network-first with offline cache fallback) |
+| Safety | Exercise intensity guidance notice, sore set-growth cap, hidden empty ad slots (2), no ad scripts |
 
 ### Splits
 
@@ -61,7 +62,7 @@ node --test
 - Privacy policy: [privacy.html](./privacy.html)
 - Terms of use: [terms.html](./terms.html)
 
-All processing happens in your browser. Inputs and logs are never sent to a server. This app is not medical advice.
+All processing happens in your browser. Inputs and logs are never sent to a server. This app gives general home-workout guidance only; adjust intensity to how you feel.
 
 ## License
 

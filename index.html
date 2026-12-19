@@ -14,14 +14,13 @@
 <meta property="og:site_name" content="AIorSI">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary">
-<meta name="google-adsense-account" content="ca-pub-9123074917105769">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Adaptive Workout Planner","url":"https://jjoljjol.github.io/adaptive-workout/","applicationCategory":"HealthApplication","operatingSystem":"Any","inLanguage":["en"],"description":"Build an adaptive workout session from your gear, time budget and energy. 3-day split, gear substitutions, rest timer, local logs, offline PWA.","author":{"@type":"Organization","name":"AIorSI"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"featureList":["3-day split (Push + Core, Pull + Core, Legs + Core) with automatic rotation","Gear check chips and substitution mapping","Time budget 20, 40 or 60 minutes (10-90 custom)","Condition scaling: fresh, normal, tired, sore","Pain or sore-area exclusions","Set check-off, rest timer, progress and add or remove sets","Local logs, weekly summary, JSON export and import","Works offline as an installed PWA"]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is it free and does it need an account or sign-up?","acceptedAnswer":{"@type":"Answer","text":"Yes, it is free. There is no account, no sign-up and no payment. The app runs in your browser and your logs stay on your device."}},{"@type":"Question","name":"What if I have no equipment at all?","acceptedAnswer":{"@type":"Answer","text":"Leave every gear chip unticked. The planner only uses bodyweight exercises and still builds a complete session for each split day."}},{"@type":"Question","name":"How is the estimated workout time calculated?","acceptedAnswer":{"@type":"Answer","text":"Each set counts as reps times seconds per rep, plus the rest time. The planner trims sets, drops extras and adds sets until the total fits your time budget."}},{"@type":"Question","name":"Is this medical advice?","acceptedAnswer":{"@type":"Answer","text":"No. This is general fitness information, not medical advice. Talk to a qualified doctor or trainer before you start, especially with pain, injury or a health condition."}},{"@type":"Question","name":"Does it work offline?","acceptedAnswer":{"@type":"Answer","text":"Yes. After the first visit the app shell and exercise database are cached, so you can plan and log workouts without a network connection."}}]},{"@type":"HowTo","name":"Build an adaptive workout session","totalTime":"PT1M","tool":[{"@type":"HowToTool","name":"Web browser"}],"step":[{"@type":"HowToStep","name":"Pick your gear","text":"Tick the equipment you have today, or leave all chips empty for a bodyweight-only session."},{"@type":"HowToStep","name":"Choose time and condition","text":"Pick 20, 40 or 60 minutes (or type 10 to 90) and how you feel: fresh, normal, tired or sore."},{"@type":"HowToStep","name":"Check the split and exclusions","text":"Keep the auto 3-day split or pick day A, B or C, and mark any sore area you want to skip."},{"@type":"HowToStep","name":"Follow the session","text":"Tap the check box after each set, use the rest timer, add or remove sets, then finish to save the day to your local log."}]}]}
+{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Adaptive Workout Planner","url":"https://jjoljjol.github.io/adaptive-workout/","applicationCategory":"HealthApplication","operatingSystem":"Any","inLanguage":["en"],"description":"Build an adaptive workout session from your gear, time budget and energy. 3-day split, gear substitutions, rest timer, local logs, offline PWA.","author":{"@type":"Organization","name":"AIorSI"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"featureList":["3-day split (Push + Core, Pull + Core, Legs + Core) with automatic rotation","Gear check chips and substitution mapping","Time budget 20, 40 or 60 minutes (10-90 custom)","Condition scaling: fresh, normal, tired, sore","Pain or sore-area exclusions","Set check-off, rest timer, progress and add or remove sets","Local logs, weekly summary, JSON export and import","Works offline as an installed PWA"]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is it free and does it need an account or sign-up?","acceptedAnswer":{"@type":"Answer","text":"Yes, it is free. There is no account, no sign-up and no payment. The app runs in your browser and your logs stay on your device."}},{"@type":"Question","name":"What if I have no equipment at all?","acceptedAnswer":{"@type":"Answer","text":"Leave every gear chip unticked. The planner only uses bodyweight exercises and still builds a complete session for each split day."}},{"@type":"Question","name":"How is the estimated workout time calculated?","acceptedAnswer":{"@type":"Answer","text":"Each set counts as reps (or hold seconds) times seconds per rep, plus the rest time. The planner trims sets, drops extras and adds sets until the total fits your time budget. In Sore mode sets are never added back."}},{"@type":"Question","name":"What if an exercise feels too hard?","acceptedAnswer":{"@type":"Answer","text":"Pick a lighter condition such as Tired or Sore, mark sore areas to skip, or lower your time budget. The planner reduces sets, reps and hold time and adds more rest. Reduce or skip any exercise that feels wrong."}},{"@type":"Question","name":"Does it work offline?","acceptedAnswer":{"@type":"Answer","text":"Yes. After the first visit the app shell and exercise database are cached, so you can plan and log workouts without a network connection."}}]},{"@type":"HowTo","name":"Build an adaptive workout session","totalTime":"PT1M","tool":[{"@type":"HowToTool","name":"Web browser"}],"step":[{"@type":"HowToStep","name":"Pick your gear","text":"Tick the equipment you have today, or leave all chips empty for a bodyweight-only session."},{"@type":"HowToStep","name":"Choose time and condition","text":"Pick 20, 40 or 60 minutes (or type 10 to 90) and how you feel: fresh, normal, tired or sore."},{"@type":"HowToStep","name":"Check the split and exclusions","text":"Keep the auto 3-day split or pick day A, B or C, and mark any sore area you want to skip."},{"@type":"HowToStep","name":"Follow the session","text":"Tap the check box after each set, use the rest timer, add or remove sets, then finish to save the day to your local log."}]}]}
 </script>
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="stylesheet" href="./styles.css?v=0.2.0">
+<link rel="stylesheet" href="./styles.css?v=0.2.1">
 </head>
 <body data-app-title="Adaptive Workout Planner">
 <a class="skip-link" href="#builder">Skip to the workout builder</a>
@@ -95,7 +94,7 @@
     </fieldset>
 
     <fieldset class="group">
-      <legend>Sore or sore areas to skip today (optional)</legend>
+      <legend>Areas to skip today (sore or tired, optional)</legend>
       <div class="chips" id="pain-chips" role="group" aria-label="Muscle groups to skip">
         <label class="chip check"><input type="checkbox" data-pain="chest"> Chest</label>
         <label class="chip check"><input type="checkbox" data-pain="back"> Back</label>
@@ -164,16 +163,16 @@
       </article>
       <article class="card">
         <h3>2. Condition scaling</h3>
-        <p>Fresh means more sets and less rest. Tired and sore mean fewer sets, fewer reps and more rest. Sore also caps the number of exercises.</p>
+        <p>Fresh means more sets and less rest. Tired and sore mean fewer sets, fewer reps (or hold seconds) and more rest. Sore also caps the number of exercises and holds each exercise at 2 sets or fewer, and sets are not added back in Sore mode.</p>
       </article>
       <article class="card">
         <h3>3. Time budget</h3>
-        <p>Each set counts work time plus rest. The planner trims sets first, adds extra exercises round-robin while they fit, then adds sets back without going over your budget.</p>
+        <p>Each set counts work time plus rest. The planner trims sets first, adds extra exercises round-robin while they fit, then adds sets back only when the condition allows and the total still fits your budget.</p>
       </article>
     </div>
     <div class="card warning-card">
-      <h3>Not medical advice</h3>
-      <p>This app offers general fitness information only. It is not medical advice, diagnosis or treatment. Talk to a qualified doctor or trainer before you start a new program, and stop if you feel pain or dizziness. You use it at your own risk.</p>
+      <h3>Exercise intensity guidance</h3>
+      <p>This app gives general home-workout suggestions only. Adjust the intensity to how you feel today, and reduce or skip any set that feels wrong. If pain or discomfort continues, get advice from a fitness or health professional you trust. You use the app at your own risk.</p>
     </div>
     <div class="card">
       <h3>Your data stays on your device</h3>
@@ -182,17 +181,16 @@
     <h2 id="faq-title">Frequently asked questions</h2>
     <details class="faq"><summary>Is it free and does it need an account or sign-up?</summary><p>Yes, it is free. There is no account, no sign-up and no payment. The app runs in your browser and your logs stay on your device.</p></details>
     <details class="faq"><summary>What if I have no equipment at all?</summary><p>Leave every gear chip unticked. The planner only uses bodyweight exercises and still builds a complete session for each split day.</p></details>
-    <details class="faq"><summary>How is the estimated workout time calculated?</summary><p>Each set counts as reps times seconds per rep, plus the rest time. The planner trims sets, drops extras and adds sets until the total fits your time budget.</p></details>
-    <details class="faq"><summary>Is this medical advice?</summary><p>No. This is general fitness information, not medical advice. Talk to a qualified doctor or trainer before you start, especially with pain, injury or a health condition.</p></details>
+    <details class="faq"><summary>How is the estimated workout time calculated?</summary><p>Each set counts as reps (or hold seconds) times seconds per rep, plus the rest time. The planner trims sets, drops extras and adds sets until the total fits your time budget. In Sore mode sets are never added back.</p></details>
+    <details class="faq"><summary>What if an exercise feels too hard?</summary><p>Pick a lighter condition such as Tired or Sore, mark sore areas to skip, or lower your time budget. The planner reduces sets, reps and hold time and adds more rest. Reduce or skip any exercise that feels wrong.</p></details>
     <details class="faq"><summary>Does it work offline?</summary><p>Yes. After the first visit the app shell and exercise database are cached, so you can plan and log workouts without a network connection.</p></details>
   </section>
 </main>
 
 <footer class="site-footer">
   <p><span data-brand>AIorSI</span> · <a href="./privacy.html">Privacy</a> · <a href="./terms.html">Terms</a> · <a href="https://github.com/jjoljjol/adaptive-workout">GitHub</a></p>
-  <p class="hint">General fitness tool, not medical advice. Everything runs in your browser.</p>
+  <p class="hint">General home-workout guidance. Everything runs in your browser.</p>
 </footer>
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9123074917105769" crossorigin="anonymous"></script>
-<script type="module" src="./app.js?v=0.2.0"></script>
+<script type="module" src="./app.js?v=0.2.1"></script>
 </body>
 </html>
