@@ -1,0 +1,27 @@
+name: apply-diff
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-diff.yml'
+jobs:
+  apply:
+    if: contains(github.event.head_commit.message, 'Add diff patch final')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/adaptive-workout-fixes
+          fetch-depth: 0
+      - name: Apply diff
+        run: |
+          set -e
+          cat .dchunk-* | tr -d '\n' | base64 -d | gzip -dc > /tmp/change.diff
+          git apply --index /tmp/change.diff
+          rm -f .dchunk-* .github/workflows/apply-diff.yml
+          git config user.name "Freebuff"
+          git config user.email "noreply@freebuff.com"
+          git add -A
+          git commit -m "Fix sore set-growth cap, chip rebuild, hold units, SW network-first, AdSense removal"
+          git push origin HEAD:freebuff/adaptive-workout-fixes
