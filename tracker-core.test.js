@@ -29,6 +29,7 @@ test('createTracker mirrors the session sets, reps and rest', () => {
   session.exercises.forEach((e, i) => {
     assert.equal(t.entries[i].id, e.id);
     assert.equal(t.entries[i].reps, e.reps);
+    assert.equal(t.entries[i].unit, e.unit === 'sec' ? 'sec' : 'reps');
     assert.equal(t.entries[i].restSec, e.restSec);
     assert.equal(t.entries[i].sets, e.sets);
     assert.equal(t.entries[i].done.length, e.sets);
@@ -103,6 +104,22 @@ test('progress reaches 100% and finishWorkout produces a full log', () => {
   assert.ok(out.log.totalSets > 1);
 });
 
+test('timed holds count toward doneSec, not doneReps', () => {
+  const t0 = createTracker(session, '2026-12-19');
+  const idx = t0.entries.findIndex((e) => e.unit === 'sec');
+  assert.ok(idx >= 0, 'session should include a timed hold');
+  const entry = t0.entries[idx];
+  const t1 = toggleSet(t0, idx, 0);
+  const p = trackerProgress(t1);
+  assert.equal(p.doneSec, entry.reps * entry.spr);
+  assert.equal(p.doneReps, 0);
+  const { log } = finishWorkout(t1);
+  assert.equal(log.doneSec, entry.reps * entry.spr);
+  assert.equal(log.doneReps, 0);
+  assert.equal(log.exercises.find((e) => e.id === entry.id).unit, 'sec');
+  for (const e of log.exercises.filter((x) => x.id !== entry.id)) assert.equal(e.unit, 'reps');
+});
+
 test('resetTracker clears all check marks', () => {
   let t = createTracker(session, '2026-12-19');
   t = toggleSet(t, 0, 0);
@@ -152,6 +169,11 @@ test('weeklySummary covers the 7 days ending today', () => {
   assert.equal(s.days[0].date, '2026-12-13');
   assert.equal(s.days[6].date, '2026-12-19');
   assert.equal(s.days.find((d) => d.date === '2026-12-16').workouts, 1);
+  assert.equal(s.doneSec, 0);
+  const withHold = weeklySummary([{ date: '2026-12-19', doneSets: 2, doneReps: 10, doneSec: 60 }], '2026-12-19');
+  assert.equal(withHold.doneReps, 10);
+  assert.equal(withHold.doneSec, 60);
+  assert.equal(withHold.days[6].doneSec, 60);
   const empty = weeklySummary([], '2026-12-19');
   assert.equal(empty.workouts, 0);
   assert.equal(empty.doneSets, 0);
@@ -162,7 +184,7 @@ test('weeklySummary covers the 7 days ending today', () => {
 });
 
 test('exportData -> importData round trip, and import rejects bad payloads', () => {
-  const log = { date: '2026-12-19', day: 'B', condition: 'tired', minutes: 20, completed: false, doneSets: 3, totalSets: 9, doneReps: 30, completedAt: '', exercises: [{ id: 'push-up', name: 'Push-up', muscle: 'chest', reps: 10, plannedSets: 3, doneSets: 1, totalSets: 3 }] };
+  const log = { date: '2026-12-19', day: 'B', condition: 'tired', minutes: 20, completed: false, doneSets: 3, totalSets: 9, doneReps: 30, doneSec: 30, completedAt: '', exercises: [{ id: 'push-up', name: 'Push-up', muscle: 'chest', reps: 10, plannedSets: 3, doneSets: 1, totalSets: 3 }, { id: 'plank', name: 'Plank Hold', muscle: 'core', unit: 'sec', reps: 1, plannedSets: 2, doneSets: 1, totalSets: 2 }] };
   const text = exportData({ logs: [log], settings: { gear: ['dumbbell'], minutes: 40, condition: 'tired', splitDay: 'auto' } });
   const parsed = JSON.parse(text);
   assert.equal(parsed.app, LOG_APP);
@@ -173,7 +195,15 @@ test('exportData -> importData round trip, and import rejects bad payloads', () 
   assert.deepEqual(res.errors, []);
   assert.equal(res.logs.length, 1);
   assert.equal(res.logs[0].day, 'B');
+  assert.equal(res.logs[0].doneSec, 30);
+  assert.equal(res.logs[0].exercises[0].unit, 'reps');
+  assert.equal(res.logs[0].exercises[1].unit, 'sec');
   assert.deepEqual(res.settings.gear, ['dumbbell']);
+  // Legacy logs without unit/doneSec default safely.
+  const legacy = importData(JSON.stringify({ app: LOG_APP, version: LOG_VERSION, logs: [{ date: '2026-12-18', day: 'A', doneSets: 1, totalSets: 2, doneReps: 5, exercises: [{ id: 'push-up', name: 'Push-up', muscle: 'chest', reps: 5, plannedSets: 2, doneSets: 1, totalSets: 2 }] }] }));
+  assert.equal(legacy.ok, true);
+  assert.equal(legacy.logs[0].doneSec, 0);
+  assert.equal(legacy.logs[0].exercises[0].unit, 'reps');
 
   assert.equal(importData('not json').ok, false);
   assert.deepEqual(importData('not json').errors, ['invalid-json']);

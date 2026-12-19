@@ -9,6 +9,10 @@ export const SPLIT_ORDER = Object.freeze(['A', 'B', 'C']);
 export const MIN_MINUTES = 10;
 export const MAX_MINUTES = 90;
 export const MAX_SETS_PER_EXERCISE = 6;
+/** Safety cap: in Sore mode sets per exercise never go above this, and set growth is blocked. */
+export const SORE_MAX_SETS_PER_EXERCISE = 2;
+/** Prescription unit: reps for count-based exercises, sec for timed holds. */
+export const UNITS = Object.freeze(['reps', 'sec']);
 
 /** 3-day split. Each day lists its planned muscles and the primary template exercise per muscle. */
 export const SPLITS = Object.freeze({
@@ -91,14 +95,21 @@ export function resolveDay(state) {
   return st.splitDay === 'auto' ? autoSplitDay(st.dayIndex) : st.splitDay;
 }
 
+/** Unit of an exercise: timed holds use 'sec', everything else uses 'reps'. */
+export function exerciseUnit(ex) {
+  return ex && ex.unit === 'sec' ? 'sec' : 'reps';
+}
+
 /** Scaled prescription for one exercise under a condition. */
 export function scalePrescription(ex, condition = 'normal') {
   const scale = CONDITION_SCALE[condition] || CONDITION_SCALE.normal;
-  const sets = Math.max(1, Math.min(MAX_SETS_PER_EXERCISE, Math.round(ex.sets * scale.setsMul)));
+  const cap = condition === 'sore' ? SORE_MAX_SETS_PER_EXERCISE : MAX_SETS_PER_EXERCISE;
+  const sets = Math.max(1, Math.min(cap, Math.round(ex.sets * scale.setsMul)));
   const reps = Math.max(1, Math.round(ex.reps * scale.repsMul));
   const restSec = Math.max(15, Math.round((ex.rest * scale.restMul) / 5) * 5);
   const workSec = reps * ex.spr;
-  return { sets, reps, restSec, workSec };
+  const unit = exerciseUnit(ex);
+  return { sets, reps, unit, restSec, workSec };
 }
 
 /** Estimated seconds for one exercise: work + rest for every set (conservative, includes the last rest). */
@@ -160,6 +171,7 @@ class Builder {
       compound: Boolean(ex.compound),
       sets: p.sets,
       reps: p.reps,
+      unit: p.unit,
       spr: ex.spr,
       restSec: p.restSec,
       workSec: p.workSec,
@@ -197,6 +209,8 @@ class Builder {
   }
 
   growSets(budgetSec) {
+    // Safety: Sore is a high-pain signal. Never grow sets in Sore mode; keep or reduce them.
+    if (this.st.condition === 'sore') return;
     for (let pass = 0; pass < 40; pass += 1) {
       let changed = false;
       for (const e of this.plan) {
@@ -305,6 +319,7 @@ export function buildSession(state, db) {
 
   builder.trimToBudget(budget);
   builder.growSets(budget);
+  if (st.condition === 'sore') warnings.push('sore-set-growth-capped');
 
   // Final safety: if the plan still exceeds the budget, drop exercises from the end,
   // but never drop the only exercise of a planned muscle (coverage stays intact).
@@ -373,6 +388,8 @@ export function verifySession(session, state, db) {
     if (e.muscle !== ex.muscle) errors.push(`${tag}:muscle-mismatch`);
     if (!Array.isArray(e.gear) || !e.gear.every((g) => gearSet.has(g))) errors.push(`${tag}:forbidden-gear:${e.id}`);
     if (!Number.isInteger(e.sets) || e.sets < 1 || e.sets > MAX_SETS_PER_EXERCISE) errors.push(`${tag}:bad-sets`);
+    if (st.condition === 'sore' && e.sets > SORE_MAX_SETS_PER_EXERCISE) errors.push(`${tag}:sore-sets-over-cap`);
+    if (e.unit !== exerciseUnit(ex)) errors.push(`${tag}:unit-mismatch`);
     if (!Number.isInteger(e.reps) || e.reps < 1) errors.push(`${tag}:bad-reps`);
     if (!Number.isInteger(e.restSec) || e.restSec < 15) errors.push(`${tag}:bad-rest`);
     const expectedTime = exerciseTime(e.sets, e.reps * ex.spr, e.restSec);
@@ -414,6 +431,7 @@ export function validateExercises(db) {
     for (const key of ['sets', 'reps', 'rest', 'spr']) {
       if (!Number.isInteger(ex[key]) || ex[key] < 1) errors.push(`${ex.id}:bad-${key}`);
     }
+    if (ex.unit !== undefined && !UNITS.includes(ex.unit)) errors.push(`${ex.id}:bad-unit`);
     if (!Array.isArray(ex.subs)) errors.push(`${ex.id}:bad-subs`);
   }
   const byId = new Map(db.filter((e) => e && e.id).map((e) => [e.id, e]));

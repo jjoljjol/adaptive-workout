@@ -29,6 +29,7 @@ export function createTracker(session, date) {
     id: e.id,
     name: e.name,
     muscle: e.muscle,
+    unit: e.unit === 'sec' ? 'sec' : 'reps',
     reps: e.reps,
     restSec: e.restSec,
     spr: e.spr,
@@ -105,24 +106,28 @@ export function resetTracker(tracker) {
   return next;
 }
 
-/** Progress: done sets, total sets (includes added sets), ratio and which entries are complete. */
+/** Progress: done sets, total sets (includes added sets), ratio and which entries are complete.
+ * Timed holds (unit 'sec') count toward doneSec instead of doneReps. */
 export function trackerProgress(tracker) {
   let doneSets = 0;
   let totalSets = 0;
   let doneReps = 0;
+  let doneSec = 0;
   const doneByEntry = [];
   for (const entry of tracker && Array.isArray(tracker.entries) ? tracker.entries : []) {
     const total = entry.done.length;
     const done = entry.done.filter(Boolean).length;
     totalSets += total;
     doneSets += done;
-    doneReps += done * entry.reps;
+    if (entry.unit === 'sec') doneSec += done * entry.reps * entry.spr;
+    else doneReps += done * entry.reps;
     doneByEntry.push({ done, total, complete: total > 0 && done === total });
   }
   return {
     doneSets,
     totalSets,
     doneReps,
+    doneSec,
     ratio: totalSets ? doneSets / totalSets : 0,
     allDone: totalSets > 0 && doneSets === totalSets,
     doneByEntry,
@@ -136,6 +141,7 @@ export function finishWorkout(tracker, { completedAt = '' } = {}) {
     id: entry.id,
     name: entry.name,
     muscle: entry.muscle,
+    unit: entry.unit === 'sec' ? 'sec' : 'reps',
     reps: entry.reps,
     plannedSets: entry.plannedSets,
     doneSets: entry.done.filter(Boolean).length,
@@ -150,6 +156,7 @@ export function finishWorkout(tracker, { completedAt = '' } = {}) {
     doneSets: progress.doneSets,
     totalSets: progress.totalSets,
     doneReps: progress.doneReps,
+    doneSec: progress.doneSec,
     completedAt: String(completedAt || '').slice(0, 40),
     exercises,
   };
@@ -180,23 +187,27 @@ export function weeklySummary(logs, today) {
   const byDate = new Map();
   for (let i = 0; i < DAYS_WEEK; i += 1) {
     const date = shiftDate(start, i);
-    byDate.set(date, { date, workouts: 0, doneSets: 0, doneReps: 0 });
+    byDate.set(date, { date, workouts: 0, doneSets: 0, doneReps: 0, doneSec: 0 });
   }
   let workouts = 0;
   let doneSets = 0;
   let doneReps = 0;
+  let doneSec = 0;
   const days = new Set();
   for (const log of inRange) {
     const slot = byDate.get(log.date);
     if (!slot) continue;
     const sets = Number.isFinite(log.doneSets) ? log.doneSets : 0;
     const reps = Number.isFinite(log.doneReps) ? log.doneReps : 0;
+    const sec = Number.isFinite(log.doneSec) ? log.doneSec : 0;
     slot.workouts += 1;
     slot.doneSets += sets;
     slot.doneReps += reps;
+    slot.doneSec += sec;
     workouts += 1;
     doneSets += sets;
     doneReps += reps;
+    doneSec += sec;
     if (sets > 0) days.add(log.date);
   }
   return {
@@ -206,6 +217,7 @@ export function weeklySummary(logs, today) {
     activeDays: days.size,
     doneSets,
     doneReps,
+    doneSec,
     days: [...byDate.values()],
     allTime: (Array.isArray(logs) ? logs : []).length,
   };
@@ -223,6 +235,7 @@ function cleanLog(raw) {
       id: e.id,
       name: String(e.name || e.id).slice(0, 80),
       muscle: String(e.muscle || '').slice(0, 20),
+      unit: e.unit === 'sec' ? 'sec' : 'reps',
       reps: Math.max(0, Math.min(999, Number(e.reps) || 0)),
       plannedSets: Math.max(0, Math.min(99, Number(e.plannedSets) || 0)),
       doneSets: Math.max(0, Math.min(99, Number(e.doneSets) || 0)),
@@ -238,6 +251,7 @@ function cleanLog(raw) {
     doneSets: Math.max(0, Math.min(9999, Number(raw.doneSets) || 0)),
     totalSets: Math.max(0, Math.min(9999, Number(raw.totalSets) || 0)),
     doneReps: Math.max(0, Math.min(99999, Number(raw.doneReps) || 0)),
+    doneSec: Math.max(0, Math.min(99999, Number(raw.doneSec) || 0)),
     completedAt: String(raw.completedAt || '').slice(0, 40),
     exercises: exercises.slice(0, 60),
   };

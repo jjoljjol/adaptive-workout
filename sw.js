@@ -1,6 +1,6 @@
-const CACHE = 'aiorsi-adaptive-workout-v0.2.0';
+const CACHE = 'aiorsi-adaptive-workout-v0.2.1';
 const SHELL = [
-  './', './index.html', './styles.css?v=0.2.0', './app.js?v=0.2.0', './app-core.js',
+  './', './index.html', './styles.css?v=0.2.1', './app.js?v=0.2.1', './app-core.js',
   './session-core.js', './tracker-core.js', './data/exercises.json',
   './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './privacy.html', './terms.html',
@@ -18,14 +18,27 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Network-first: try the network, refresh the cache on success, and fall back to the cache offline.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  event.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-    if (res && res.ok) {
-      const copy = res.clone();
-      caches.open(CACHE).then((cache) => cache.put(req, copy));
-    }
-    return res;
-  }).catch(() => caches.match('./index.html'))));
+  event.respondWith(
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      })
+      .catch(async () => {
+        const cached = await caches.match(req);
+        if (cached) return cached;
+        if (req.mode === 'navigate') {
+          const fallback = await caches.match('./index.html');
+          if (fallback) return fallback;
+        }
+        return Response.error();
+      }),
+  );
 });

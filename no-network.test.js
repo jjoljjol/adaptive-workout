@@ -45,18 +45,15 @@ test('app.js keeps state in localStorage and renders without HTML injection', ()
   assert.equal(/document\.createElement\('script'\)|document\.cookie|sessionStorage|\.submit\(/.test(app), false);
 });
 
-test('index.html: English only, no form, only AdSense is external, SEO tags and JSON-LD', () => {
+test('index.html: English only, no form, only the app script is external, SEO tags and JSON-LD', () => {
   const html = read('index.html');
   assert.match(html, /<html lang="en">/);
   assert.equal(/data-i18n|hreflang|lang="ko"|[\uac00-\ud7af]/.test(html), false, 'EN only: no Korean text or multi-language hooks');
   assert.equal(/<form\b/i.test(html), false);
   assert.equal(/action\s*=\s*["']https?:/i.test(html), false);
   const externalScripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(externalScripts.length, 2);
-  assert.ok(externalScripts.some((src) => src === 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9123074917105769'));
-  assert.ok(externalScripts.some((src) => src.startsWith('./app.js?v=')));
-  assert.equal(/<script[^>]+src="https?:\/\/(?!pagead2\.googlesyndication\.com)/.test(html), false);
-  assert.match(html, /name="google-adsense-account" content="ca-pub-9123074917105769"/);
+  assert.deepEqual(externalScripts, ['./app.js?v=0.2.1']);
+  assert.equal(/googlesyndication|adsbygoogle|google-adsense|ca-pub-/.test(html), false, 'AdSense script and meta must be removed');
   assert.match(html, /<title>[^<]*AIorSI/);
   assert.match(html, /<meta name="description" content="[^"]{60,}"/);
   assert.match(html, /rel="canonical" href="https:\/\/jjoljjol\.github\.io\/adaptive-workout\/"/);
@@ -77,7 +74,7 @@ test('index.html: English only, no form, only AdSense is external, SEO tags and 
   assert.equal(JSON.stringify(data).includes('jjoljjol-agent-cowork'), false);
 });
 
-test('app UI exposes the required controls and the medical disclaimer', () => {
+test('app UI exposes the required controls and exercise intensity guidance (no diagnosis/treatment wording)', () => {
   const html = read('index.html');
   for (const gear of ['dumbbell', 'barbell', 'bench', 'machine', 'cable', 'band', 'kettlebell', 'pullup-bar']) {
     assert.ok(html.includes(`data-gear="${gear}"`), `missing gear chip ${gear}`);
@@ -89,8 +86,9 @@ test('app UI exposes the required controls and the medical disclaimer', () => {
   for (const id of ['minutes-custom', 'build-btn', 'session', 'rest-box', 'rest-time', 'progress-bar', 'exercise-list', 'finish-btn', 'weekly-summary', 'export-btn', 'import-input']) {
     assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
   }
-  assert.match(html, /Not medical advice/);
-  assert.match(html, /not medical advice, diagnosis or treatment/i);
+  assert.match(html, /Exercise intensity guidance/);
+  assert.equal(/diagnosis|treatment|medical advice/i.test(html), false, 'no medical advice, diagnosis or treatment wording');
+  assert.match(html, /Adjust the intensity to how you feel today/);
   assert.match(html, /href="\.\/privacy\.html"/);
   assert.match(html, /href="\.\/terms\.html"/);
 });
@@ -102,27 +100,41 @@ test('ads are hidden placeholder slots only (2 slots, no live ad units)', () => 
   assert.equal((html.match(/data-ad-slot=/g) || []).length, 2);
   assert.equal((html.match(/<aside class="ad-slot" hidden aria-hidden="true" data-ad-slot=/g) || []).length, 2);
   assert.equal(/data-ad-client|data-ad-slot="\d+"|adsbygoogle\.push/.test(html), false, 'no live ad units');
+  assert.equal(/googlesyndication|adsbygoogle|google-adsense/.test(html), false, 'no ad scripts or meta');
   const css = read('styles.css');
   assert.match(css, /\.ad-slot\{display:none\}/);
+  const privacy = read('privacy.html');
+  assert.match(privacy, /loads no advertising scripts and shows no ads/i);
+  assert.equal(/may use Google AdSense|googlesyndication|adsbygoogle/i.test(privacy), false, 'privacy text must match the no-ad behavior');
 });
 
-test('service worker caches the whole shell from its own origin', () => {
+test('service worker is network-first with an offline cache fallback and caches the whole shell', () => {
   const sw = read('sw.js');
-  assert.match(sw, /aiorsi-adaptive-workout-v0\.2\.0/);
+  assert.match(sw, /aiorsi-adaptive-workout-v0\.2\.1/);
   assert.match(sw, /req\.method !== 'GET'/);
   assert.match(sw, /new URL\(req\.url\)\.origin !== self\.location\.origin/);
   assert.equal(/XMLHttpRequest|sendBeacon|WebSocket/.test(sw), false);
   assert.match(sw, /caches\.keys\(\)/);
+  // Network-first: fetch() runs before caches.match(), and the cache is only the fallback.
+  assert.match(sw, /event\.respondWith\(\s*fetch\(req\)/);
+  assert.ok(sw.indexOf('fetch(req)') < sw.indexOf('caches.match(req)'), 'network must be tried before the cache');
+  assert.match(sw, /\.catch\(async \(\) => \{\s*const cached = await caches\.match\(req\)/);
+  assert.match(sw, /req\.mode === 'navigate'/);
+  assert.match(sw, /caches\.match\('\.\/index\.html'\)/);
+  assert.equal(/caches\.match\(req\)\.then\(\(hit\) => hit \|\| fetch\(req\)/.test(sw), false, 'must not be cache-first');
   for (const asset of [
-    './', './index.html', './styles.css?v=0.2.0', './app.js?v=0.2.0', './app-core.js',
+    './', './index.html', './styles.css?v=0.2.1', './app.js?v=0.2.1', './app-core.js',
     './session-core.js', './tracker-core.js', './data/exercises.json',
     './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './privacy.html', './terms.html',
   ]) {
     assert.ok(sw.includes(`'${asset}'`), `sw shell should include ${asset}`);
   }
   const html = read('index.html');
-  assert.match(html, /styles\.css\?v=0\.2\.0/);
-  assert.match(html, /app\.js\?v=0\.2\.0/);
+  assert.match(html, /styles\.css\?v=0\.2\.1/);
+  assert.match(html, /app\.js\?v=0\.2\.1/);
+  for (const page of ['privacy.html', 'terms.html']) {
+    assert.match(read(page), /styles\.css\?v=0\.2\.1/);
+  }
 });
 
 test('source contains no real name, personal email, phone number or remote fonts', () => {
@@ -137,6 +149,30 @@ test('source contains no real name, personal email, phone number or remote fonts
     }
     assert.equal(/fonts\.googleapis\.com|fonts\.gstatic\.com|@import\s+url\(/.test(src), false, `${file} must not load remote fonts`);
   }
+});
+
+test('builder chips rebuild the session immediately and show unit-aware prescriptions and sore notes', () => {
+  const app = read('app.js');
+  assert.match(app, /function applyBuilderChange\(\) \{[\s\S]*?saveState\(\);\s*syncBuilder\(\);\s*if \(db\.length\) build\(\);/);
+  for (const target of [
+    "$('gear-chips').addEventListener('click'",
+    "$('minute-chips').addEventListener('click'",
+    "$('minutes-custom').addEventListener('change'",
+    "$('condition-chips').addEventListener('click'",
+    "$('split-chips').addEventListener('click'",
+    "$('pain-chips').addEventListener('change'",
+  ]) {
+    const start = app.indexOf(target);
+    assert.ok(start >= 0, `missing handler ${target}`);
+    const end = app.indexOf('\n});', start);
+    const block = app.slice(start, end);
+    assert.match(block, /applyBuilderChange\(\);/, `${target} must rebuild after a chip change`);
+    assert.equal(/saveState\(\);/.test(block), false, `${target} must not save without rebuilding`);
+  }
+  assert.match(app, /'sore-set-growth-capped': '[^']+'/);
+  assert.match(app, /entry\.unit === 'sec'/);
+  assert.match(app, /entry\.reps \* entry\.spr} sec/);
+  assert.match(app, /function volumeText\(reps, sec\)/);
 });
 
 test('PWA manifest, privacy, terms, sitemap, robots and README are consistent', () => {
@@ -162,7 +198,10 @@ test('PWA manifest, privacy, terms, sitemap, robots and README are consistent', 
     assert.match(src, /AIorSI/);
     assert.match(src, /Effective date: 2026-12-19/);
   }
-  assert.match(read('terms.html'), /not medical advice/i);
+  const terms = read('terms.html');
+  assert.match(terms, /Exercise intensity guidance/);
+  assert.equal(/diagnosis|treatment|medical advice/i.test(terms), false, 'terms must not use diagnosis/treatment/medical advice wording');
+  assert.equal(/diagnosis|treatment|medical advice/i.test(read('privacy.html')), false, 'privacy must not use diagnosis/treatment/medical advice wording');
   const readme = read('README.md');
   assert.equal(/Phase 0|Phase 2|App features are built in/.test(readme), false, 'README must not claim the app is still a scaffold');
   assert.match(readme, /node --test/);
@@ -170,7 +209,10 @@ test('PWA manifest, privacy, terms, sitemap, robots and README are consistent', 
   assert.equal(pkg.name, 'adaptive-workout');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.scripts.test, 'node --test');
-  assert.ok(pkg.version.startsWith('0.2.'));
+  assert.equal(pkg.version, '0.2.1');
+  assert.equal(JSON.parse(read('manifest.webmanifest')).name.includes('0.2.0'), false);
+  assert.match(read('sw.js'), /v0\.2\.1/);
+  assert.equal(/0\.2\.0/.test(read('index.html') + read('sw.js') + read('package.json') + read('privacy.html') + read('terms.html')), false, 'version references must all be 0.2.1');
   const html = read('index.html');
   assert.equal(/Phase 0|Scaffold|Coming next/.test(html), false, 'index.html must not show scaffold text');
 });
