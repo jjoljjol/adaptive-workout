@@ -134,11 +134,11 @@ test('addLog replaces the same date+day and removeLog deletes it', () => {
 test('weeklySummary covers the 7 days ending today', () => {
   const mk = (date, doneSets, doneReps) => ({ date, day: 'A', condition: 'normal', minutes: 40, completed: true, doneSets, totalSets: doneSets, doneReps, exercises: [] });
   const logs = [
-    mk('2026-12-12', 10, 100),
-    mk('2026-12-13', 12, 120),
+    mk('2026-12-12', 10, 100), // 8 days before today -> outside
+    mk('2026-12-13', 12, 120), // first day of window
     mk('2026-12-16', 8, 80),
-    mk('2026-12-19', 15, 150),
-    mk('2026-12-20', 5, 50),
+    mk('2026-12-19', 15, 150), // today
+    mk('2026-12-20', 5, 50), // future -> outside
   ];
   const s = weeklySummary(logs, '2026-12-19');
   assert.equal(s.start, '2026-12-13');
@@ -156,6 +156,7 @@ test('weeklySummary covers the 7 days ending today', () => {
   assert.equal(empty.workouts, 0);
   assert.equal(empty.doneSets, 0);
   assert.equal(weeklySummary(null, 'bad').days.length, 7);
+  // A non-finite entry never poisons totals
   const weird = weeklySummary([{ date: '2026-12-19', doneSets: 'x', doneReps: null }], '2026-12-19');
   assert.equal(weird.doneSets, 0);
 });
