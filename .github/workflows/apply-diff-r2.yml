@@ -16,6 +16,7 @@ jobs:
           fetch-depth: 0
       - name: Apply diff patch
         run: |
+          sed -i 's/WVlZeZVmVh/WVlZeVVmVh/' .dchunk-00
           cat .dchunk-* | tr -d '\n' | base64 -d | gzip -dc > /tmp/change.diff
           git apply --index /tmp/change.diff
           rm -f .dchunk-* .github/workflows/apply-diff-r2.yml
